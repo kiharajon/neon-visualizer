@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Neon Pulse Audio Visualizer</title>
+  <!-- Tailwind CSS for clean, responsive UI controls -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #08080c;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #f4f4f6;
+    }
+
+    #visualizerCanvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    /* Smooth auto-hide transition for floating control bar */
+    #controlBar {
+      transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1), transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    #controlBar.hud-hidden {
+      opacity: 0;
+      transform: translate(-50%, -18px);
+      pointer-events: none;
+    }
+
+    /* Custom sleek range slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(255, 255, 255, 0.14);
+      height: 6px;
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #00f5d4, #ff007f);
+      box-shadow: 0 0 10px rgba(0, 245, 212, 0.7);
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border: none;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #00f5d4, #ff007f);
+      box-shadow: 0 0 10px rgba(0, 245, 212, 0.7);
+      cursor: pointer;
+    }
+  </style>
+<script src="/_aistudio-iframe.js?v=29045eb3"></script>
+<script id="apkforge-android-bridge">
+(function() {
+  var isAndroidApk = typeof window.AndroidBridge !== 'undefined';
+  var nativeBins = null;
+  var nativeActive = false;
+
+  window.__onAndroidFftData = function(bins) {
+    if (Array.isArray(bins) && bins.length > 0) {
+      nativeBins = bins;
+      nativeActive = true;
+    }
+  };
+
+  window.__onAndroidAudioState = function(active, message) {
+    nativeActive = Boolean(active);
+    var btnStop = document.getElementById('btnStop');
+    var hintOverlay = document.getElementById('hintOverlay');
+    if (nativeActive) {
+      if (btnStop) btnStop.disabled = false;
+      if (hintOverlay) hintOverlay.classList.add('opacity-0');
+    } else {
+      nativeBins = null;
+      if (btnStop) btnStop.disabled = true;
+      if (hintOverlay) hintOverlay.classList.remove('opacity-0');
+    }
+    if (message && typeof window.__apkShowToast === 'function') {
+      window.__apkShowToast(message);
+    }
+  };
+
+  window.__apkHasNativeAudio = function() {
+    return isAndroidApk && nativeActive && nativeBins !== null;
+  };
+
+  window.__apkReadNativeBins = function(targetUint8Array) {
+    if (!nativeBins || !targetUint8Array) return false;
+    var len = targetUint8Array.length;
+    var srcLen = nativeBins.length;
+    for (var i = 0; i < len; i++) {
+      var idx = Math.min(srcLen - 1, Math.floor((i / len) * srcLen));
+      targetUint8Array[i] = nativeBins[idx] || 0;
+    }
+    return true;
+  };
+
+  if (isAndroidApk) {
+    window.addEventListener('DOMContentLoaded', function() {
+      var hintCard = document.querySelector('#hintOverlay p');
+      if (hintCard) {
+        hintCard.innerHTML = 'Tap <span style="color:#00f5d4;font-weight:600">Start System Audio</span> to capture Android device playback via MediaProjection, or <span style="color:#fff;font-weight:500">Start Mic</span> for room audio.';
+      }
+      var sharePill = document.querySelector('#hintOverlay .text-cyan-300');
+      if (sharePill) {
+        sharePill.textContent = 'Android 10+ Native AudioPlaybackCapture Ready';
+      }
+    });
+  }
+})();
+</script>
+
+<!-- APKForge Offline CSS Fallback (activates if Tailwind CDN is unreachable offline) -->
+<style id="apkforge-offline-fallback">
+  .relative { position: relative; }
+  .fixed { position: fixed; }
+  .inset-0 { top: 0; right: 0; bottom: 0; left: 0; }
+  .top-4 { top: 1rem; }
+  .bottom-6 { bottom: 1.5rem; }
+  .left-1\/2 { left: 50%; }
+  .-translate-x-1\/2 { transform: translateX(-50%); }
+  .z-20 { z-index: 20; }
+  .z-30 { z-index: 30; }
+  .z-40 { z-index: 40; }
+  .flex { display: flex; }
+  .inline-flex { display: inline-flex; }
+  .hidden { display: none; }
+  .flex-wrap { flex-wrap: wrap; }
+  .items-center { align-items: center; }
+  .justify-center { justify-content: center; }
+  .justify-between { justify-content: space-between; }
+  .gap-1\.5 { gap: 0.375rem; }
+  .gap-2 { gap: 0.5rem; }
+  .gap-2\.5 { gap: 0.625rem; }
+  .gap-3 { gap: 0.75rem; }
+  .gap-4 { gap: 1rem; }
+  .w-full { width: 100%; }
+  .w-4 { width: 1rem; }
+  .h-4 { height: 1rem; }
+  .w-6 { width: 1.5rem; }
+  .h-6 { height: 1.5rem; }
+  .w-8 { width: 2rem; }
+  .w-12 { width: 3rem; }
+  .h-12 { height: 3rem; }
+  .w-2 { width: 0.5rem; }
+  .h-2 { height: 0.5rem; }
+  .w-20 { width: 5rem; }
+  .max-w-md { max-width: 28rem; }
+  .max-w-4xl { max-width: 56rem; }
+  .mx-auto { margin-left: auto; margin-right: auto; }
+  .mt-2\.5 { margin-top: 0.625rem; }
+  .mt-3 { margin-top: 0.75rem; }
+  .mb-4 { margin-bottom: 1rem; }
+  .p-2 { padding: 0.5rem; }
+  .p-4 { padding: 1rem; }
+  .p-6 { padding: 1.5rem; }
+  .px-2\.5 { padding-left: 0.625rem; padding-right: 0.625rem; }
+  .px-3 { padding-left: 0.75rem; padding-right: 0.75rem; }
+  .px-3\.5 { padding-left: 0.875rem; padding-right: 0.875rem; }
+  .px-4 { padding-left: 1rem; padding-right: 1rem; }
+  .py-1\.5 { padding-top: 0.375rem; padding-bottom: 0.375rem; }
+  .py-2 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+  .py-2\.5 { padding-top: 0.625rem; padding-bottom: 0.625rem; }
+  .py-3 { padding-top: 0.75rem; padding-bottom: 0.75rem; }
+  .rounded-xl { border-radius: 0.75rem; }
+  .rounded-2xl { border-radius: 1rem; }
+  .rounded-3xl { border-radius: 1.5rem; }
+  .rounded-full { border-radius: 9999px; }
+  .text-center { text-align: center; }
+  .text-right { text-align: right; }
+  .text-xs { font-size: 0.75rem; line-height: 1rem; }
+  .text-sm { font-size: 0.875rem; line-height: 1.25rem; }
+  .text-lg { font-size: 1.125rem; line-height: 1.75rem; }
+  .font-medium { font-weight: 500; }
+  .font-semibold { font-weight: 600; }
+  .font-bold { font-weight: 700; }
+  .text-white { color: #ffffff; }
+  .text-gray-200 { color: #e5e7eb; }
+  .text-gray-300 { color: #d1d5db; }
+  .text-gray-400 { color: #9ca3af; }
+  .text-gray-950 { color: #030712; }
+  .text-cyan-300 { color: #67e8f9; }
+  .text-rose-200 { color: #fecdd3; }
+  .text-rose-300 { color: #fda4af; }
+  .bg-white\/5 { background-color: rgba(255,255,255,0.05); }
+  .bg-white\/10 { background-color: rgba(255,255,255,0.10); }
+  .bg-rose-500\/15 { background-color: rgba(244,63,94,0.15); }
+  .border { border-width: 1px; border-style: solid; }
+  .border-white\/10 { border-color: rgba(255,255,255,0.10); }
+  .border-rose-500\/25 { border-color: rgba(244,63,94,0.25); }
+  .border-rose-500\/40 { border-color: rgba(244,63,94,0.40); }
+  .border-cyan-400\/30 { border-color: rgba(34,211,238,0.30); }
+  .bg-\[\#11121a\]\/80 { background-color: rgba(17,18,26,0.85); }
+  .bg-\[\#11121a\]\/90 { background-color: rgba(17,18,26,0.92); }
+  .bg-\[\#181924\]\/95 { background-color: rgba(24,25,36,0.95); }
+  .bg-gradient-to-r { background-image: linear-gradient(to right, #00f5d4, #aaff00, #ffbe0b); }
+  .bg-gradient-to-tr { background-image: linear-gradient(to top right, #00f5d4, #ffbe0b, #ff007f); }
+  .backdrop-blur-xl { backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+  .pointer-events-none { pointer-events: none; }
+  .pointer-events-auto { pointer-events: auto; }
+  .opacity-0 { opacity: 0; }
+  .transition-opacity { transition: opacity 0.3s ease; }
+  .cursor-pointer { cursor: pointer; }
+  button:disabled { opacity: 0.35; pointer-events: none; }
+  @media (min-width: 640px) {
+    .sm\:px-5 { padding-left: 1.25rem; padding-right: 1.25rem; }
+    .sm\:py-3 { padding-top: 0.75rem; padding-bottom: 0.75rem; }
+    .sm\:p-7 { padding-left: 1.75rem; padding-right: 1.75rem; padding-top: 1.75rem; padding-bottom: 1.75rem; }
+    .sm\:text-sm { font-size: 0.875rem; line-height: 1.25rem; }
+    .sm\:text-xl { font-size: 1.25rem; line-height: 1.75rem; }
+    .sm\:w-28 { width: 7rem; }
+    .sm\:inline { display: inline; }
+  }
+</style>
+</head>
+<body class="relative bg-[#08080c]">
+
+  <!-- Main Full-Viewport Visualizer Canvas -->
+  <canvas id="visualizerCanvas"></canvas>
+
+  <!-- Floating Top Control Bar (Auto-hides after 3s of idle mouse when active) -->
+  <header
+    id="controlBar"
+    class="fixed top-4 left-1/2 -translate-x-1/2 z-30 w-[95vw] max-w-4xl rounded-2xl bg-[#11121a]/80 backdrop-blur-xl border border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.65)] px-3 py-2.5 sm:px-5 sm:py-3"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-2.5 sm:gap-4">
+      <!-- Audio Source Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          id="btnSystemAudio"
+          type="button"
+          class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-gray-950 bg-gradient-to-r from-[#00f5d4] via-[#aaff00] to-[#ffbe0b] hover:brightness-110 active:scale-95 transition shadow-[0_0_18px_rgba(0,245,212,0.35)] cursor-pointer"
+        >
+          Start System Audio
+        </button>
+
+        <button
+          id="btnMicAudio"
+          type="button"
+          class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium text-white bg-white/10 hover:bg-white/15 border border-white/10 active:scale-95 transition cursor-pointer"
+        >
+          Start Mic
+        </button>
+
+        <button
+          id="btnStop"
+          type="button"
+          disabled
+          class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium text-rose-300 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/25 disabled:opacity-35 disabled:pointer-events-none active:scale-95 transition cursor-pointer"
+        >
+          Stop
+        </button>
+      </div>
+
+      <!-- Tuning & Display Controls -->
+      <div class="flex flex-wrap items-center gap-3 sm:gap-4">
+        <!-- Sensitivity Slider -->
+        <label class="flex items-center gap-2 text-xs text-gray-300">
+          <span class="font-medium text-gray-400">Gain</span>
+          <input
+            id="sensitivitySlider"
+            type="range"
+            min="0.6"
+            max="3.0"
+            step="0.05"
+            value="1.55"
+            class="w-20 sm:w-28"
+            aria-label="Audio Sensitivity"
+          />
+          <span id="sensitivityValue" class="w-8 text-right font-mono text-[11px] text-cyan-300">1.6x</span>
+        </label>
+
+        <!-- Column Count Selector -->
+        <label class="flex items-center gap-1.5 text-xs text-gray-300">
+          <span class="font-medium text-gray-400 hidden sm:inline">Cols</span>
+          <select
+            id="columnSelect"
+            aria-label="Column Count"
+            class="rounded-xl bg-white/10 border border-white/10 px-2.5 py-1.5 text-xs font-medium text-white outline-none hover:bg-white/15 cursor-pointer"
+          >
+            <option value="12" class="bg-[#11121a]">12 Cols</option>
+            <option value="16" selected class="bg-[#11121a]">16 Cols</option>
+            <option value="24" class="bg-[#11121a]">24 Cols</option>
+          </select>
+        </label>
+
+        <!-- Fullscreen Toggle -->
+        <button
+          id="btnFullscreen"
+          type="button"
+          title="Toggle Fullscreen"
+          class="p-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-gray-200 active:scale-95 transition cursor-pointer"
+          aria-label="Toggle Fullscreen"
+        >
+          <svg id="iconExpand" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4" />
+          </svg>
+          <svg id="iconCompress" class="w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 4v4H4M16 4v4h4M8 20v-4H4M16 20v-4h4" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Center Onboarding Hint Card (Fades out automatically when audio starts) -->
+  <div
+    id="hintOverlay"
+    class="fixed inset-0 z-20 flex items-center justify-center p-4 pointer-events-none transition-opacity duration-500"
+  >
+    <div class="pointer-events-auto max-w-md w-full rounded-3xl bg-[#11121a]/90 backdrop-blur-xl border border-white/10 p-6 sm:p-7 text-center shadow-[0_20px_60px_rgba(0,0,0,0.8)]">
+      <div class="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-tr from-[#00f5d4] via-[#ffbe0b] to-[#ff007f] shadow-[0_0_25px_rgba(255,0,127,0.4)]">
+        <svg class="w-6 h-6 text-gray-950" fill="currentColor" viewBox="0 0 24 24">
+          <rect x="3" y="10" width="3" height="10" rx="1.5" />
+          <rect x="8.5" y="4" width="3" height="16" rx="1.5" />
+          <rect x="14" y="7" width="3" height="13" rx="1.5" />
+          <rect x="19.5" y="2" width="3" height="18" rx="1.5" />
+        </svg>
+      </div>
+
+      <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">
+        Ready for Device Audio
+      </h1>
+
+      <p class="mt-2.5 text-xs sm:text-sm leading-relaxed text-gray-300">
+        Click <span class="font-semibold text-[#00f5d4]">Start System Audio</span> at the top. When your browser opens the share dialog, pick a <span class="text-white font-medium">Chrome/Edge Tab</span> or <span class="text-white font-medium">Entire Screen</span> and make sure to toggle ON:
+      </p>
+
+      <div class="mt-3 inline-flex items-center gap-2 rounded-xl bg-white/5 border border-cyan-400/30 px-3.5 py-2 text-xs font-semibold text-cyan-300">
+        <span class="h-2 w-2 rounded-full bg-cyan-400 animate-pulse"></span>
+        "Also share system audio" / "Share tab audio"
+      </div>
+
+      <p class="mt-3 text-[11px] text-gray-400">
+        Or choose <span class="text-gray-200 font-medium">Start Mic</span> to react to room audio.
+      </p>
+    </div>
+  </div>
+
+  <!-- Non-Intrusive Toast Message Box (Replaces alert()) -->
+  <div
+    id="statusToast"
+    class="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 max-w-md w-[90vw] rounded-2xl bg-[#181924]/95 border border-rose-500/40 px-4 py-3 text-center text-xs sm:text-sm text-rose-200 shadow-2xl opacity-0 pointer-events-none transition-opacity duration-300"
+  ></div>
+
+  <script>
+    /**
+     * Neon Pulse Audio Visualizer
+     * Single-file implementation using Web Audio API + HTML5 Canvas 2D.
+     * Features logarithmic frequency distribution, dynamic auto-gain normalization,
+     * asymmetric attack/decay physics for full bottom-to-top column travel,
+     * per-column concentrated-to-light vertical gradients, and floor reflections.
+     */
+    (function () {
+      // --- DOM Elements ---
+      const canvas = document.getElementById('visualizerCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      const controlBar = document.getElementById('controlBar');
+      const hintOverlay = document.getElementById('hintOverlay');
+      const statusToast = document.getElementById('statusToast');
+
+      const btnSystemAudio = document.getElementById('btnSystemAudio');
+      const btnMicAudio = document.getElementById('btnMicAudio');
+      const btnStop = document.getElementById('btnStop');
+      const sensitivitySlider = document.getElementById('sensitivitySlider');
+      const sensitivityValue = document.getElementById('sensitivityValue');
+      const columnSelect = document.getElementById('columnSelect');
+      const btnFullscreen = document.getElementById('btnFullscreen');
+      const iconExpand = document.getElementById('iconExpand');
+      const iconCompress = document.getElementById('iconCompress');
+
+      // --- Visualizer & Audio State ---
+      let audioCtx = null;
+      let analyser = null;
+      let sourceNode = null;
+      let activeStream = null;
+      let frequencyData = null;
+      let isPlaying = false;
+
+      let columnCount = parseInt(columnSelect.value, 10) || 16;
+      let userGain = parseFloat(sensitivitySlider.value) || 1.55;
+
+      // Per-column physics arrays (0.0 to 1.0 normalized height)
+      let currentHeights = new Float32Array(columnCount);
+      let peakCaps = new Float32Array(columnCount);
+      let peakVelocities = new Float32Array(columnCount);
+
+      // Dynamic envelope follower so quiet songs still hit the top of the screen
+      let rollingEnergyPeak = 0.35;
+
+      // Canvas dimensions (logical CSS pixels)
+      let viewWidth = window.innerWidth;
+      let viewHeight = window.innerHeight;
+      let columnStates = [];
+
+      // HUD idle auto-hide timer
+      let hudTimer = null;
+
+      let toastTimer = null;
+      function showToast(msg) {
+        if (!statusToast) return;
+        statusToast.textContent = msg;
+        statusToast.classList.remove('opacity-0');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          statusToast.classList.add('opacity-0');
+        }, 4200);
+      }
+      window.__apkShowToast = showToast;
+
+
+      /**
+       * Initialize each column with its own independent rainbow hue,
+       * random target hue, drift speed, and beat-shift cooldown.
+       */
+      function initColumnColors() {
+        columnStates = [];
+        for (let i = 0; i < columnCount; i++) {
+          const startHue = Math.random() * 360;
+          columnStates.push({
+            hue: startHue,
+            targetHue: (startHue + 60 + Math.random() * 240) % 360,
+            driftSpeed: 0.25 + Math.random() * 0.65,
+            beatCooldown: 0
+          });
+        }
+      }
+
+      /**
+       * Smoothly cycle each column toward a random rainbow hue,
+       * picking fresh random targets continuously and jumping on strong beats.
+       */
+      function updateColumnColors(dt) {
+        for (let i = 0; i < columnCount; i++) {
+          const state = columnStates[i];
+          if (!state) continue;
+
+          if (state.beatCooldown > 0) {
+            state.beatCooldown = Math.max(0, state.beatCooldown - dt);
+          }
+
+          // Pick a fresh random target hue when a column spikes on a beat
+          if (isPlaying && currentHeights[i] > 0.72 && state.beatCooldown === 0) {
+            state.targetHue = (state.hue + 55 + Math.random() * 250) % 360;
+            state.beatCooldown = 0.45 + Math.random() * 0.45;
+          }
+
+          // Shortest-arc angular distance to targetHue
+          let diff = state.targetHue - state.hue;
+          if (diff > 180) diff -= 360;
+          if (diff < -180) diff += 360;
+
+          // When close to the current target hue, pick a new random rainbow target
+          if (Math.abs(diff) < 4) {
+            state.targetHue = (state.hue + 50 + Math.random() * 260) % 360;
+            state.driftSpeed = 0.25 + Math.random() * 0.75;
+          } else {
+            // Move faster when the column is energized by audio
+            const energyBoost = isPlaying ? (1 + currentHeights[i] * 2.4) : 0.7;
+            const step = Math.sign(diff) * Math.min(Math.abs(diff), state.driftSpeed * energyBoost * dt * 60);
+            state.hue = (state.hue + step + 360) % 360;
+          }
+        }
+      }
+
+      /**
+       * Build live gradient colors for a given hue (concentrated bottom -> luminous lighter top)
+       */
+      function getThemeForHue(rawHue) {
+        const hue = Math.round(rawHue) % 360;
+        return {
+          hue,
+          deepBottom: `hsl(${hue}, 96%, 26%)`,
+          richLower: `hsl(${hue}, 95%, 42%)`,
+          vividMid: `hsl(${hue}, 96%, 56%)`,
+          brightUpper: `hsl(${hue}, 95%, 74%)`,
+          luminousTop: `hsl(${hue}, 100%, 88%)`,
+          glowColor: `hsla(${hue}, 98%, 62%, 0.55)`,
+          peakColor: `hsl(${hue}, 100%, 82%)`,
+          reflTop: `hsla(${hue}, 95%, 42%, 0.34)`,
+          reflMid: `hsla(${hue}, 95%, 32%, 0.12)`
+        };
+      }
+
+      /**
+       * Resize canvas with High-DPI devicePixelRatio support
+       */
+      function resizeCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        viewWidth = window.innerWidth;
+        viewHeight = window.innerHeight;
+
+        canvas.width = Math.floor(viewWidth * dpr);
+        canvas.height = Math.floor(viewHeight * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        if (columnStates.length !== columnCount) {
+          initColumnColors();
+        }
+      }
+
+      /**
+       * Reinitialize column arrays cleanly when switching between 12, 16, or 24 columns
+       */
+      function setColumnCount(count) {
+        columnCount = count;
+        currentHeights = new Float32Array(columnCount);
+        peakCaps = new Float32Array(columnCount);
+        peakVelocities = new Float32Array(columnCount);
+        initColumnColors();
+      }
+
+      // [APKForge Patch] Removed duplicate resizeCanvas/setColumnCount block to preserve dynamic column hues
+
+      /**
+       * Stop any existing audio stream and disconnect nodes cleanly
+       */
+      function stopAudio() {
+        if (typeof window.AndroidBridge !== 'undefined' && typeof window.AndroidBridge.stopSystemAudio === 'function') {
+          try { window.AndroidBridge.stopSystemAudio(); } catch (e) {}
+        }
+        isPlaying = false;
+
+        if (sourceNode) {
+          try {
+            sourceNode.disconnect();
+          } catch (e) {
+            // Ignore disconnect errors if already closed
+          }
+          sourceNode = null;
+        }
+
+        if (activeStream) {
+          activeStream.getTracks().forEach((track) => track.stop());
+          activeStream = null;
+        }
+
+        btnStop.disabled = true;
+        hintOverlay.classList.remove('opacity-0');
+        showHud();
+        clearTimeout(hudTimer);
+      }
+
+      /**
+       * Connect a MediaStream to Web Audio AnalyserNode
+       */
+      async function setupAudioGraph(stream) {
+        const audioTracks = stream.getAudioTracks();
+        if (!audioTracks || audioTracks.length === 0) {
+          stream.getTracks().forEach((t) => t.stop());
+          throw new Error('No audio track found. Please make sure "Share system audio" or "Share tab audio" is toggled ON.');
+        }
+
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContextClass();
+        }
+
+        if (audioCtx.state === 'suspended') {
+          await audioCtx.resume();
+        }
+
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 2048;
+        analyser.smoothingTimeConstant = 0.58;
+        analyser.minDecibels = -88;
+        analyser.maxDecibels = -18;
+
+        frequencyData = new Uint8Array(analyser.frequencyBinCount);
+
+        activeStream = stream;
+        sourceNode = audioCtx.createMediaStreamSource(stream);
+        sourceNode.connect(analyser);
+
+        // Clean up automatically if the user stops sharing via browser's floating bar
+        audioTracks[0].addEventListener('ended', () => {
+          stopAudio();
+        });
+
+        rollingEnergyPeak = 0.35;
+        isPlaying = true;
+        btnStop.disabled = false;
+        hintOverlay.classList.add('opacity-0');
+        resetHudTimer();
+      }
+
+      /**
+       * Capture desktop / browser tab audio via getDisplayMedia
+       */
+      async function startSystemAudio() {
+        if (typeof window.AndroidBridge !== 'undefined' && typeof window.AndroidBridge.startSystemAudio === 'function') {
+          try {
+            stopAudio();
+            if (!audioCtx) {
+              const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+              audioCtx = new AudioContextClass();
+            }
+            if (!analyser) {
+              analyser = audioCtx.createAnalyser();
+              analyser.fftSize = 2048;
+              frequencyData = new Uint8Array(analyser.frequencyBinCount);
+            }
+            rollingEnergyPeak = 0.35;
+            isPlaying = true;
+            btnStop.disabled = false;
+            hintOverlay.classList.add('opacity-0');
+            resetHudTimer();
+            window.AndroidBridge.startSystemAudio();
+            return;
+          } catch (err) {
+            if (typeof showToast === 'function') showToast(err.message || 'Android audio bridge error.');
+            return;
+          }
+        }
+        try {
+          stopAudio();
+          const stream = await navigator.mediaDevices.getDisplayMedia({
+            video: true,
+            audio: {
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false
+            }
+          });
+          await setupAudioGraph(stream);
+        } catch (err) {
+          if (err && err.name !== 'NotAllowedError') {
+            showToast(err.message || 'Could not capture system audio.');
+          }
+        }
+      }
+
+      /**
+       * Capture microphone audio via getUserMedia
+       */
+      async function startMicAudio() {
+        try {
+          stopAudio();
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false
+            }
+          });
+          await setupAudioGraph(stream);
+        } catch (err) {
+          showToast(err.message || 'Microphone access was denied or unavailable.');
+        }
+      }
+
+      /**
+       * Compute lively, full-travel column targets from raw FFT bins
+       */
+      function updateAudioPhysics() {
+        if (!isPlaying || !analyser || !frequencyData) {
+          // Gentle ambient breathing animation while idle
+          const now = performance.now() * 0.0022;
+          for (let i = 0; i < columnCount; i++) {
+            const idleWave = 0.035 + 0.025 * Math.sin(now + i * 0.45);
+            currentHeights[i] += (idleWave - currentHeights[i]) * 0.12;
+            peakCaps[i] = Math.max(currentHeights[i], peakCaps[i] - 0.008);
+          }
+          return;
+        }
+
+        if (typeof window.__apkHasNativeAudio === 'function' && window.__apkHasNativeAudio()) {
+          window.__apkReadNativeBins(frequencyData);
+        } else {
+          analyser.getByteFrequencyData(frequencyData);
+        }
+
+        const sampleRate = audioCtx ? audioCtx.sampleRate : 48000;
+        const nyquist = sampleRate / 2;
+        const binCount = frequencyData.length;
+
+        // Logarithmic frequency range (42 Hz sub-bass up to 13.5 kHz air)
+        const minFreq = 42;
+        const maxFreq = 13500;
+        const logMin = Math.log10(minFreq);
+        const logMax = Math.log10(maxFreq);
+
+        const rawTargets = new Float32Array(columnCount);
+        let frameMax = 0.01;
+
+        for (let i = 0; i < columnCount; i++) {
+          const t0 = i / columnCount;
+          const t1 = (i + 1) / columnCount;
+
+          const f0 = Math.pow(10, logMin + t0 * (logMax - logMin));
+          const f1 = Math.pow(10, logMin + t1 * (logMax - logMin));
+
+          let startBin = Math.floor((f0 / nyquist) * binCount);
+          let endBin = Math.ceil((f1 / nyquist) * binCount);
+
+          startBin = Math.max(1, Math.min(binCount - 1, startBin));
+          endBin = Math.max(startBin + 1, Math.min(binCount, endBin));
+
+          let sum = 0;
+          let peak = 0;
+          const count = endBin - startBin;
+
+          for (let b = startBin; b < endBin; b++) {
+            const val = frequencyData[b] / 255;
+            sum += val;
+            if (val > peak) peak = val;
+          }
+
+          // Blend average and peak so sharp transients punch upward
+          const avg = sum / count;
+          let energy = avg * 0.45 + peak * 0.55;
+
+          // Subtle high-frequency tilt so treble columns stay lively too
+          const trebleBoost = 1 + (i / (columnCount - 1)) * 0.48;
+          energy *= trebleBoost;
+
+          rawTargets[i] = energy;
+          if (energy > frameMax) frameMax = energy;
+        }
+
+        // Adaptive auto-gain envelope follower for full bottom-to-top travel
+        if (frameMax > rollingEnergyPeak) {
+          rollingEnergyPeak += (frameMax - rollingEnergyPeak) * 0.25;
+        } else {
+          rollingEnergyPeak = Math.max(0.24, rollingEnergyPeak * 0.992);
+        }
+
+        for (let i = 0; i < columnCount; i++) {
+          // Normalize against rolling peak and apply user gain + contrast curve
+          let normalized = (rawTargets[i] / rollingEnergyPeak) * (userGain * 0.68);
+          normalized = Math.pow(Math.max(0, normalized), 1.18);
+          const target = Math.min(0.98, Math.max(0.02, normalized));
+
+          // Fast upward attack, smooth gravity decay
+          if (target > currentHeights[i]) {
+            currentHeights[i] += (target - currentHeights[i]) * 0.62;
+          } else {
+            currentHeights[i] += (target - currentHeights[i]) * 0.16;
+          }
+
+          // Floating peak cap physics
+          if (currentHeights[i] >= peakCaps[i]) {
+            peakCaps[i] = currentHeights[i];
+            peakVelocities[i] = 0;
+          } else {
+            peakVelocities[i] += 0.00055;
+            peakCaps[i] = Math.max(currentHeights[i], peakCaps[i] - peakVelocities[i]);
+          }
+        }
+      }
+
+      /**
+       * Helper to draw a rounded rectangle column
+       */
+      function drawRoundedColumn(x, y, width, height, radius) {
+        const r = Math.min(radius, width * 0.5, height * 0.5);
+        ctx.beginPath();
+        ctx.roundRect(x, y, width, height, r);
+        ctx.fill();
+      }
+
+      /**
+       * Main 60fps render loop
+       */
+      let lastFrameTime = performance.now();
+
+      function renderFrame(now) {
+        requestAnimationFrame(renderFrame);
+        const dt = Math.min(0.05, Math.max(0.001, ((now || performance.now()) - lastFrameTime) / 1000));
+        lastFrameTime = now || performance.now();
+
+        updateAudioPhysics();
+        updateColumnColors(dt);
+
+        // Pure pitch-dark background
+        ctx.fillStyle = '#040406';
+        ctx.fillRect(0, 0, viewWidth, viewHeight);
+
+        // Layout metrics
+        const sideMargin = Math.max(20, viewWidth * 0.06);
+        const usableWidth = viewWidth - sideMargin * 2;
+        const slotWidth = usableWidth / columnCount;
+        const colWidth = Math.max(8, Math.min(54, slotWidth * 0.58));
+        const capRadius = Math.min(14, colWidth * 0.42);
+
+        const floorY = viewHeight * 0.88;
+        const topCeilingY = Math.max(88, viewHeight * 0.10);
+        const maxTravelHeight = Math.max(120, floorY - topCeilingY);
+
+        for (let i = 0; i < columnCount; i++) {
+          const h = Math.max(colWidth * 0.55, currentHeights[i] * maxTravelHeight);
+          const x = sideMargin + i * slotWidth + (slotWidth - colWidth) * 0.5;
+          const y = floorY - h;
+          const colTheme = getThemeForHue(columnStates[i] ? columnStates[i].hue : (i * 30));
+
+          // 1. Dynamic per-column vertical gradient:
+          // Concentrated deep saturated color at the bottom (floorY) -> pure vivid mid-tone -> luminous lighter pastel tip (y)
+          const barGradient = ctx.createLinearGradient(0, floorY, 0, y);
+          barGradient.addColorStop(0.00, colTheme.deepBottom);
+          barGradient.addColorStop(0.32, colTheme.richLower);
+          barGradient.addColorStop(0.68, colTheme.vividMid);
+          barGradient.addColorStop(0.90, colTheme.brightUpper);
+          barGradient.addColorStop(1.00, colTheme.luminousTop);
+
+          ctx.save();
+          ctx.fillStyle = barGradient;
+          ctx.shadowColor = colTheme.glowColor;
+          ctx.shadowBlur = 14 + currentHeights[i] * 12;
+          drawRoundedColumn(x, y, colWidth, h, capRadius);
+          ctx.restore();
+        }
+      }
+
+      /**
+       * Auto-hide the floating top HUD after 3 seconds of mouse inactivity while playing
+       */
+      function showHud() {
+        controlBar.classList.remove('hud-hidden');
+      }
+
+      function resetHudTimer() {
+        showHud();
+        clearTimeout(hudTimer);
+        if (isPlaying) {
+          hudTimer = setTimeout(() => {
+            controlBar.classList.add('hud-hidden');
+          }, 3000);
+        }
+      }
+
+      /**
+       * Fullscreen toggle helper
+       */
+      function toggleFullscreen() {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        } else {
+          document.exitFullscreen().catch(() => {});
+        }
+      }
+
+      document.addEventListener('fullscreenchange', () => {
+        const isFs = Boolean(document.fullscreenElement);
+        iconExpand.classList.toggle('hidden', isFs);
+        iconCompress.classList.toggle('hidden', !isFs);
+      });
+
+      // --- Event Listeners ---
+      btnSystemAudio.addEventListener('click', startSystemAudio);
+      btnMicAudio.addEventListener('click', startMicAudio);
+      btnStop.addEventListener('click', stopAudio);
+      btnFullscreen.addEventListener('click', toggleFullscreen);
+
+      sensitivitySlider.addEventListener('input', (e) => {
+        userGain = parseFloat(e.target.value);
+        sensitivityValue.textContent = `${userGain.toFixed(1)}x`;
+      });
+
+      columnSelect.addEventListener('change', (e) => {
+        setColumnCount(parseInt(e.target.value, 10));
+      });
+
+      window.addEventListener('mousemove', resetHudTimer, { passive: true });
+      window.addEventListener('touchstart', resetHudTimer, { passive: true });
+      window.addEventListener('resize', resizeCanvas);
+
+      // Initialize on load
+      window.onload = function () {
+        initColumnColors();
+        resizeCanvas();
+        requestAnimationFrame(renderFrame);
+      };
+    })();
+  </script>
+</body>
+</html>
